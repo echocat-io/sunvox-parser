@@ -22,6 +22,10 @@ NOTES = {
 }
 
 
+def int_to_hex(i):
+    return hex(i)[2:].upper()
+
+
 def byte_to_int(b):
     return int.from_bytes(b, byteorder="little")
 
@@ -91,6 +95,28 @@ def bytes_to_notes(b):
     return notes
 
 
+def render_bitmap(b):
+    image = []
+    bitstring = ""
+    for i in range(0, len(b), 2):
+        first_byte = b[i]
+        second_byte = b[i + 1]
+        bitstring += "".join(f"{second_byte:08b}")
+        bitstring += "".join(f"{first_byte:08b}")
+    bitmap = [[int(bitstring[y * 16 + x]) for x in range(16)] for y in range(16)]
+    for row in bitmap:
+        line = "".join("█" if pixel else " " for pixel in row)
+        image.append(line)
+    return image
+
+
+def byte_to_rgb(b):
+    rgb_string = f"RGB [{b[0]}, {b[1]}, {b[2]}]"
+    val = int.from_bytes(b, byteorder="big")
+    hex_string = f"#{int_to_hex(val):0>6}"
+    return f"{rgb_string} {hex_string}"
+
+
 def read_sunvox_file(path):
     with open(path, "rb") as f:
         data = []
@@ -131,6 +157,17 @@ SUNVOX_CHUNKS = {
     "PATL": {"descr": "Pattern window line index", "method": byte_to_signed},
     # pattern chunks
     "PDTA": {"descr": "Pattern data", "method": bytes_to_notes},
+    "PCHN": {"descr": "Number of tracks in pattern", "method": byte_to_int},
+    "PLIN": {"descr": "Number of lines in pattern", "method": byte_to_int},
+    "PYSZ": {"descr": "Height of pattern in timeline", "method": byte_to_int},
+    "PFLG": {"descr": "Pattern appearance flags", "method": byte_to_flag},
+    "PICO": {"descr": "Pattern icon data", "method": render_bitmap},
+    "PFGC": {"descr": "Pattern icon foreground color ", "method": byte_to_rgb},
+    "PBGC": {"descr": "Pattern icon background color", "method": byte_to_rgb},
+    "PFFF": {"descr": "Pattern flags", "method": byte_to_flag},
+    "PXXX": {"descr": "Pattern xpos in timeline", "method": byte_to_signed},
+    "PYYY": {"descr": "Pattern ypos in timeline", "method": byte_to_signed},
+    "PEND": {"descr": "End of pattern data", "method": None},
 }
 
 VERSION_DATES = {
@@ -210,9 +247,6 @@ if __name__ == "__main__":
     for field in data:
         try:
             label = field["label"]
-            if label == "SVOX":
-                print("SVOX - SunVox file")
-                continue
             data = field["data"]
             description = SUNVOX_CHUNKS[label]["descr"]
             if SUNVOX_CHUNKS[label]["method"]:
@@ -229,6 +263,9 @@ if __name__ == "__main__":
                 print(f"{label} - {description:<32}")
                 for elem in data:
                     print(f"  {elem}")
+                continue
+            if data == b"":
+                print(f"{label} - {description:<32}")
                 continue
             print(f"{label} - {description:<32} :  {data}")
         except KeyError:
