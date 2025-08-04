@@ -6,24 +6,9 @@
 import sys
 import math
 
-NOTES = {
-    0: "C",
-    1: "C#",
-    2: "D",
-    3: "D#",
-    4: "E",
-    5: "F",
-    6: "F#",
-    7: "G",
-    8: "G#",
-    9: "A",
-    10: "A#",
-    11: "B",
-}
-
 
 def int_to_hex(i):
-    return hex(i)[2:].upper()
+    return f"{hex(i)[2:].upper():0>2}"
 
 
 def byte_to_int(b):
@@ -36,6 +21,26 @@ def byte_to_signed(b):
 
 def byte_to_str(b):
     return b.decode("utf-8")
+
+
+def byte_to_flag(b):
+    return f"{b[3]} {b[2]} {b[1]} {b[0]}"
+
+
+def byte_to_mask(b):
+    return "".join([str((b[0] >> i) & 1) for i in reversed(range(8))])
+
+
+def byte_to_scale(b):
+    base_percentage = int(f"{b[1]}{b[2]}{b[3]}")
+    additional_percentage = math.ceil(b[0] / 2.56)
+    return f"{base_percentage + additional_percentage}%"
+
+
+def byte_to_volume(b):
+    base_percentage = int(f"{b[1]}{b[2]}{b[3]}")
+    additional_percentage = math.ceil(b[0] / 2.56)
+    return f"{base_percentage + additional_percentage - 1}%"
 
 
 def byte_to_version(b):
@@ -51,31 +56,15 @@ def byte_to_version(b):
     return version
 
 
-def byte_to_flag(b):
-    return f"{b[3]} {b[2]} {b[1]} {b[0]}"
-
-
-def byte_to_scale(b):
-    base_percentage = int(f"{b[1]}{b[2]}{b[3]}")
-    additional_percentage = math.ceil(b[0] / 2.56)
-    return f"{base_percentage + additional_percentage}%"
-
-
-def byte_to_volume(b):
-    base_percentage = int(f"{b[1]}{b[2]}{b[3]}")
-    additional_percentage = math.ceil(b[0] / 2.56)
-    return f"{base_percentage + additional_percentage - 1}%"
-
-
-def byte_to_mask(b):
-    return "".join([str((b[0] >> i) & 1) for i in reversed(range(8))])
-
-
 def bytes_to_notes(b):
+    # logic here is not solid
+    # C0 is valid note (byte 0x01) and is different from empty byte (0x00)
     notes = []
     for i in range(0, len(b), 8):
         midi_note = max(b[0 + i] - 1, 0)
-        note_name = NOTES[midi_note % 12]
+        note_name = f"{NOTES[midi_note % 12]['sunvox']}{int(midi_note/12)}"
+        if midi_note == 127:
+            note_name = "══"
         volume = max(b[1 + i] - 1, 0)
         target_module = max(b[2 + i] - 1, 0)
         controller = b[3 + i]
@@ -83,16 +72,37 @@ def bytes_to_notes(b):
         x_param = b[5 + i]
         y_param = b[6 + i]
         dunno = b[7 + i]
-        if midi_note == 0 and volume == 0 and target_module == 0:
-            note_repr = "----"
-            notes.append(note_repr)
-            continue
-        note_repr = f"{midi_note:_<2}_{note_name:_<2}_{volume:_>3}_>{target_module}"
-        if controller or effect:
-            note_repr += f"{controller} {effect} : {x_param} {y_param}"
-        note_repr += f"  ({dunno}..)"
+        volume_hex = int_to_hex(volume)
+        controller_hex = int_to_hex(controller)
+        target_module_hex = int_to_hex(target_module)
+        controller_hex = int_to_hex(controller)
+        effect_hex = int_to_hex(effect)
+        x_param_hex = int_to_hex(x_param)
+        y_param_hex = int_to_hex(y_param)
+        if note_name == "C0":
+            note_name = "--"
+        if volume_hex == "00":
+            volume_hex = "--"
+        if target_module_hex == "00":
+            target_module_hex = "--"
+        controller_and_effect = f"{controller_hex}{effect_hex}"
+        if controller_and_effect == "0000":
+            controller_and_effect = "----"
+        x_and_y_params = f"{x_param_hex}{y_param_hex}"
+        if x_and_y_params == "0000":
+            x_and_y_params = "----"
+        note_repr = f"{note_name} {volume_hex} {target_module_hex} {controller_and_effect} {x_and_y_params}"
+        if dunno:
+            print("Huh? Found unexpected byte in PDTA")
         notes.append(note_repr)
     return notes
+
+
+def byte_to_rgb(b):
+    rgb_string = f"RGB [{b[0]}, {b[1]}, {b[2]}]"
+    val = int.from_bytes(b, byteorder="big")
+    hex_string = f"#{int_to_hex(val):0>6}"
+    return f"{hex_string} / {rgb_string}"
 
 
 def render_bitmap(b):
@@ -108,13 +118,6 @@ def render_bitmap(b):
         line = "".join("█" if pixel else " " for pixel in row)
         image.append(line)
     return image
-
-
-def byte_to_rgb(b):
-    rgb_string = f"RGB [{b[0]}, {b[1]}, {b[2]}]"
-    val = int.from_bytes(b, byteorder="big")
-    hex_string = f"#{int_to_hex(val):0>6}"
-    return f"{rgb_string} {hex_string}"
 
 
 def read_sunvox_file(path):
@@ -168,6 +171,7 @@ SUNVOX_CHUNKS = {
     "PXXX": {"descr": "Pattern xpos in timeline", "method": byte_to_signed},
     "PYYY": {"descr": "Pattern ypos in timeline", "method": byte_to_signed},
     "PEND": {"descr": "End of pattern data", "method": None},
+    # module chunks
 }
 
 VERSION_DATES = {
@@ -235,6 +239,20 @@ VERSION_DATES = {
     "v1.0": "2008-04-05",
 }
 
+NOTES = {
+    0: {"normal": "C", "sunvox": "C"},
+    1: {"normal": "C#", "sunvox": "c"},
+    2: {"normal": "D", "sunvox": "D"},
+    3: {"normal": "D#", "sunvox": "d"},
+    4: {"normal": "E", "sunvox": "E"},
+    5: {"normal": "F", "sunvox": "F"},
+    6: {"normal": "F#", "sunvox": "f"},
+    7: {"normal": "G", "sunvox": "G"},
+    8: {"normal": "G#", "sunvox": "g"},
+    9: {"normal": "A", "sunvox": "A"},
+    10: {"normal": "A#", "sunvox": "a"},
+    11: {"normal": "B", "sunvox": "B"},
+}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
