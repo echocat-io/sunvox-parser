@@ -31,6 +31,32 @@ def byte_to_mask(b):
     return "".join([str((b[0] >> i) & 1) for i in reversed(range(8))])
 
 
+def byte_to_patt_apprnc_flags(b):
+    i = byte_to_int(b)
+    if i & 1:
+        meaning = "no icon"
+    else:
+        meaning = "show icon"
+    return f"{meaning} ({byte_to_mask(b)})"
+
+
+def byte_to_pattern_flags(b):
+    i = byte_to_int(b)
+    attr = []
+    if i & 1:
+        attr.append("cloned")
+    if i & 2:
+        attr.append("selected")
+    if i & 8:
+        attr.append("mute")
+    if i & 16:
+        attr.append("solo")
+    meaning = ", ".join(attr)
+    if not meaning:
+        meaning = "clean"
+    return f"{meaning} ({byte_to_mask(b)})"
+
+
 def byte_to_scale(b):
     base_percentage = int(f"{b[1]}{b[2]}{b[3]}")
     additional_percentage = math.ceil(b[0] / 2.56)
@@ -163,16 +189,35 @@ SUNVOX_CHUNKS = {
     "PCHN": {"descr": "Number of tracks in pattern", "method": byte_to_int},
     "PLIN": {"descr": "Number of lines in pattern", "method": byte_to_int},
     "PYSZ": {"descr": "Height of pattern in timeline", "method": byte_to_int},
-    "PFLG": {"descr": "Pattern appearance flags", "method": byte_to_flag},
+    "PFLG": {"descr": "Pattern appearance flags", "method": byte_to_patt_apprnc_flags},
     "PICO": {"descr": "Pattern icon data", "method": render_bitmap},
     "PFGC": {"descr": "Pattern icon foreground color ", "method": byte_to_rgb},
     "PBGC": {"descr": "Pattern icon background color", "method": byte_to_rgb},
-    "PFFF": {"descr": "Pattern flags", "method": byte_to_flag},
+    "PFFF": {"descr": "Pattern flags", "method": byte_to_pattern_flags},
     "PXXX": {"descr": "Pattern xpos in timeline", "method": byte_to_signed},
     "PYYY": {"descr": "Pattern ypos in timeline", "method": byte_to_signed},
     "PEND": {"descr": "End of pattern data", "method": None},
     # module chunks
 }
+
+
+# {'label': 'SFFF', 'data': b'C\x00\x00\x00'}
+# {'label': 'SNAM', 'data': b'Output\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'}
+# {'label': 'SFIN', 'data': b'\x00\x00\x00\x00'}
+# {'label': 'SREL', 'data': b'\x00\x00\x00\x00'}
+# {'label': 'SXXX', 'data': b'\x00\x02\x00\x00'}
+# {'label': 'SYYY', 'data': b'\x00\x02\x00\x00'}
+# {'label': 'SZZZ', 'data': b'\x00\x00\x00\x00'}
+# {'label': 'SSCL', 'data': b'\x00\x01\x00\x00'}
+# {'label': 'SVPR', 'data': b'\x01\x01\x0c\x00'}
+# {'label': 'SCOL', 'data': b'\xff\xff\xff'}
+# {'label': 'SMII', 'data': b'\x00\x00\x00\x00'}
+# {'label': 'SMIC', 'data': b'\x00\x00\x00\x00'}
+# {'label': 'SMIB', 'data': b'\xff\xff\xff\xff'}
+# {'label': 'SMIP', 'data': b'\xff\xff\xff\xff'}
+# {'label': 'SLNK', 'data': b''}
+# {'label': 'SEND', 'data': b''}
+
 
 VERSION_DATES = {
     # curl -s https://www.warmplace.ru/soft/sunvox/changelog.txt | grep -P '^v\d' | tr -d \:\(\) | sed 's/file update //g' | while read VERSINO DAY MONTH YEAR; do echo "\"$VERSINO\": \"$(date -d $DAY$MONTH$YEAR +%F)\","; done
