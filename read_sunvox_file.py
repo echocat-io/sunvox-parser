@@ -23,10 +23,6 @@ def byte_to_str(b):
     return b.decode("utf-8")
 
 
-def byte_to_flag(b):
-    return f"{b[3]} {b[2]} {b[1]} {b[0]}"
-
-
 def byte_to_mask(b):
     return "".join([str((b[0] >> i) & 1) for i in reversed(range(8))])
 
@@ -55,6 +51,57 @@ def byte_to_pattern_flags(b):
     if not meaning:
         meaning = "clean"
     return f"{meaning} ({byte_to_mask(b)})"
+
+
+def byte_to_module_flags(b):
+    i = byte_to_int(b)
+    attr = []
+    if i & 1:
+        attr.append("exists")
+    if i & 2:
+        attr.append("output")
+    if i & 8:
+        attr.append("generator")
+    if i & 16:
+        attr.append("effect")
+    if i & 64:
+        attr.append("initialized")
+    if i & 128:
+        attr.append("mute")
+    if i & 256:
+        attr.append("solo")
+    if i & 0x400:
+        attr.append("get speed changes")
+    if i & 0x800:
+        attr.append("hidden")
+    if i & 0x1000:
+        attr.append("multi")
+    if i & 0x2000:
+        attr.append("don't fill input")
+    if i & 0x4000:
+        attr.append("bypass")
+    if i & 0x8000:
+        attr.append("use mutex")
+    if i & 0x10000:
+        attr.append("ignore mute")
+    if i & 0x20000:
+        attr.append("no scope buffer")
+    if i & 0x40000:
+        attr.append("output is empty")
+    if i & 0x80000:
+        attr.append("open")
+    if i & 0x100000:
+        attr.append("get play cmds")
+    if i & 0x200000:
+        attr.append("get render setup cmds")
+    if i & 0x400000:
+        attr.append("feedback")
+    if i & 0x800000:
+        attr.append("get stop cmds")
+    meaning = ", ".join(attr)
+    if not meaning:
+        meaning = "clean"
+    return f"{meaning}"
 
 
 def byte_to_scale(b):
@@ -131,6 +178,19 @@ def byte_to_rgb(b):
     return f"{hex_string} / {rgb_string}"
 
 
+def bytes_to_linked_modules(b):
+    modules = []
+    for i in range(0, len(b), 4):
+        module_int = byte_to_signed(b[i : i + 4])
+        if module_int == -1:
+            continue
+        module = f"{int_to_hex(module_int)}"
+        modules.append(module)
+    if len(modules) > 0:
+        return f"[{', '.join(modules)}]"
+    return "none"
+
+
 def render_bitmap(b):
     image = []
     bitstring = ""
@@ -164,8 +224,8 @@ SUNVOX_CHUNKS = {
     "SVOX": {"descr": "SunVox file format", "method": None},
     "VERS": {"descr": "SunVox version at save", "method": byte_to_version},
     "BVER": {"descr": "SunVox version at creation", "method": byte_to_version},
-    "FLGS": {"descr": "Flags", "method": byte_to_flag},
-    "SFGS": {"descr": "SFlags", "method": byte_to_flag},
+    "FLGS": {"descr": "Flags", "method": byte_to_mask},
+    "SFGS": {"descr": "SFlags", "method": byte_to_mask},
     "BPM ": {"descr": "BPM", "method": byte_to_int},
     "SPED": {"descr": "Ticks per line", "method": byte_to_int},
     "TGRD": {"descr": "Subdivisions per beat", "method": byte_to_int},
@@ -196,27 +256,28 @@ SUNVOX_CHUNKS = {
     "PFFF": {"descr": "Pattern flags", "method": byte_to_pattern_flags},
     "PXXX": {"descr": "Pattern xpos in timeline", "method": byte_to_signed},
     "PYYY": {"descr": "Pattern ypos in timeline", "method": byte_to_signed},
-    "PEND": {"descr": "End of pattern data", "method": None},
+    "PEND": {"descr": "=== End of pattern data ===", "method": None},
     # module chunks
+    "SFFF": {"descr": "Module flags", "method": byte_to_module_flags},
+    "SNAM": {"descr": "Module name", "method": byte_to_str},
+    "STYP": {"descr": "Module type name", "method": byte_to_str},
+    "SFIN": {"descr": "Finetune", "method": byte_to_signed},
+    "SREL": {"descr": "Relative note", "method": byte_to_signed},
+    "SXXX": {"descr": "Module xpos", "method": byte_to_signed},
+    "SYYY": {"descr": "Module ypos", "method": byte_to_signed},
+    "SZZZ": {"descr": "Module layer", "method": byte_to_int},
+    "SSCL": {"descr": "Module scale", "method": byte_to_scale},
+    "SVPR": {"descr": "Module visualisation bitmap", "method": None},
+    "SCOL": {"descr": "Module color", "method": byte_to_rgb},
+    "SMII": {"descr": "MIDI in", "method": None},
+    "SMIC": {"descr": "MIDI out name", "method": byte_to_str},
+    "SMIB": {"descr": "MIDI out bank", "method": byte_to_signed},
+    "SMIP": {"descr": "MIDI out program", "method": byte_to_signed},
+    "SLNK": {"descr": "Receives audio from modules", "method": bytes_to_linked_modules},
+    "SEND": {"descr": "=== End of module data ===", "method": None},
+    "CVAL": {"descr": "Controller value", "method": byte_to_int},
+    "CMID": {"descr": "Controller MIDI mappings", "method": None},
 }
-
-
-# {'label': 'SFFF', 'data': b'C\x00\x00\x00'}
-# {'label': 'SNAM', 'data': b'Output\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'}
-# {'label': 'SFIN', 'data': b'\x00\x00\x00\x00'}
-# {'label': 'SREL', 'data': b'\x00\x00\x00\x00'}
-# {'label': 'SXXX', 'data': b'\x00\x02\x00\x00'}
-# {'label': 'SYYY', 'data': b'\x00\x02\x00\x00'}
-# {'label': 'SZZZ', 'data': b'\x00\x00\x00\x00'}
-# {'label': 'SSCL', 'data': b'\x00\x01\x00\x00'}
-# {'label': 'SVPR', 'data': b'\x01\x01\x0c\x00'}
-# {'label': 'SCOL', 'data': b'\xff\xff\xff'}
-# {'label': 'SMII', 'data': b'\x00\x00\x00\x00'}
-# {'label': 'SMIC', 'data': b'\x00\x00\x00\x00'}
-# {'label': 'SMIB', 'data': b'\xff\xff\xff\xff'}
-# {'label': 'SMIP', 'data': b'\xff\xff\xff\xff'}
-# {'label': 'SLNK', 'data': b''}
-# {'label': 'SEND', 'data': b''}
 
 
 VERSION_DATES = {
